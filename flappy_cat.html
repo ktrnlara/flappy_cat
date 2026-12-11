@@ -1,0 +1,1619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Flappy Cat</title>
+  <!-- Google Fonts: Fredoka for playful, rounded game typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Fredoka', sans-serif;
+      background: #1a103c;
+      touch-action: manipulation;
+    }
+
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: radial-gradient(circle at center, #2d1b54 0%, #140b2e 100%);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Custom 3D Game Buttons */
+    .btn-game {
+      background: linear-gradient(180deg, #ff9f43 0%, #ee5253 100%);
+      border: 3px solid #ffffff;
+      box-shadow: 0 6px 0 #b33939, 0 10px 20px rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+      cursor: pointer;
+    }
+
+    .btn-game:hover {
+      filter: brightness(1.07);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 0 #b33939, 0 14px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .btn-game:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #b33939, 0 4px 10px rgba(0, 0, 0, 0.3);
+    }
+
+    .btn-secondary {
+      background: linear-gradient(180deg, #54a0ff 0%, #2e86de 100%);
+      border: 2px solid #ffffff;
+      box-shadow: 0 4px 0 #1b4f8c, 0 6px 12px rgba(0, 0, 0, 0.3);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+      cursor: pointer;
+    }
+
+    .btn-secondary:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #1b4f8c;
+    }
+
+    /* Skin Card Selection */
+    .skin-card {
+      transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+      cursor: pointer;
+    }
+
+    .skin-card.selected {
+      transform: scale(1.08);
+      border-color: #ffdd59;
+      background: rgba(255, 221, 89, 0.22);
+      box-shadow: 0 0 16px rgba(255, 221, 89, 0.45);
+    }
+
+    /* Glassmorphic Card Panel */
+    .glass-panel {
+      background: rgba(28, 18, 64, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 3px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-7px); }
+    }
+
+    .animate-float {
+      animation: floatSlow 2.6s ease-in-out infinite;
+    }
+
+    .text-stroke {
+      text-shadow:
+        -2px -2px 0 #2c1654,
+         2px -2px 0 #2c1654,
+        -2px  2px 0 #2c1654,
+         2px  2px 0 #2c1654,
+         0px  5px 0 #1a0b36;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <!-- Main Interactive Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top HUD Bar (Score & Mute Button) -->
+    <div id="hud" class="pointer-events-none fixed top-0 left-0 right-0 flex items-center justify-between px-4 py-4 sm:px-8 sm:py-6 z-20">
+      <!-- Left: Best Score Pill -->
+      <div class="pointer-events-auto flex items-center gap-2 bg-indigo-950/75 border-2 border-indigo-300/30 rounded-full px-3.5 py-1.5 text-amber-300 shadow-lg backdrop-blur-sm">
+        <span class="text-lg">👑</span>
+        <span class="text-xs sm:text-sm uppercase tracking-wider text-indigo-200 font-semibold">Best</span>
+        <span id="hud-best" class="text-base sm:text-lg font-bold text-white">0</span>
+      </div>
+
+      <!-- Center: Live Score Display (visible during gameplay) -->
+      <div id="live-score-container" class="hidden flex-col items-center">
+        <div id="live-score" class="text-5xl sm:text-6xl font-bold text-white text-stroke tracking-tight">0</div>
+        <div id="bonus-popup" class="opacity-0 text-amber-300 font-bold text-sm sm:text-base transition-opacity duration-200">+2 Fish!</div>
+      </div>
+
+      <!-- Right: Sound Toggle Button -->
+      <button id="mute-btn" aria-label="Toggle Sound" class="pointer-events-auto btn-secondary w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-white text-xl shadow-lg">
+        <span id="mute-icon">🔊</span>
+      </button>
+    </div>
+
+    <!-- START SCREEN OVERLAY -->
+    <div id="start-screen" class="fixed inset-0 z-10 flex items-center justify-center p-4 bg-indigo-950/35 backdrop-blur-[2px]">
+      <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-md w-full text-center text-white">
+        <!-- Title Header -->
+        <div class="animate-float mb-2">
+          <span class="inline-block bg-amber-400/20 border border-amber-300/40 text-amber-300 text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full mb-2">
+            Purr-fect Arcade Adventure
+          </span>
+          <h1 class="text-4xl sm:text-5xl font-bold text-white text-stroke tracking-wide">
+            FLAPPY CAT
+          </h1>
+        </div>
+
+        <p class="text-indigo-200 text-sm sm:text-base mb-5">
+          Tap, Click, or press <kbd class="px-2 py-0.5 bg-white/15 rounded-md border border-white/25 text-xs font-bold">SPACE</kbd> to flap! Dodge scratching posts & grab golden fish.
+        </p>
+
+        <!-- Cat Skin Selector -->
+        <div class="mb-6">
+          <div class="text-xs uppercase tracking-wider text-indigo-300 font-semibold mb-2.5">Choose Your Kitty</div>
+          <div id="skin-selector" class="grid grid-cols-4 gap-2.5">
+            <!-- Populated dynamically via JS with live mini-canvas previews -->
+          </div>
+        </div>
+
+        <!-- Play Button -->
+        <button id="start-btn" class="btn-game w-full py-3.5 sm:py-4 rounded-2xl text-white font-bold text-xl sm:text-2xl tracking-wide uppercase flex items-center justify-center gap-2">
+          <span>🐾</span>
+          <span>Play Now</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- GAME OVER SCREEN OVERLAY -->
+    <div id="gameover-screen" class="hidden fixed inset-0 z-10 flex items-center justify-center p-4 bg-indigo-950/55 backdrop-blur-sm">
+      <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-md w-full text-center text-white transform transition-all">
+        <div class="text-4xl mb-1">😿</div>
+        <h2 class="text-3xl sm:text-4xl font-bold text-rose-400 text-stroke mb-1">BONK!</h2>
+        <p id="gameover-subtitle" class="text-indigo-200 text-sm mb-5">Ran right into a scratching post!</p>
+
+        <!-- Score & Medal Card -->
+        <div class="bg-indigo-950/70 border-2 border-indigo-400/25 rounded-2xl p-4 sm:p-5 mb-6 flex items-center justify-between gap-4">
+          <!-- Medal Section -->
+          <div class="flex flex-col items-center justify-center flex-1 border-r border-indigo-400/20 pr-3">
+            <span class="text-xs uppercase tracking-wider text-indigo-300 font-semibold mb-1.5">Rank</span>
+            <div id="medal-badge" class="w-16 h-16 rounded-full bg-indigo-900/80 border-2 border-indigo-400/40 flex items-center justify-center text-3xl shadow-inner mb-1">
+              🧶
+            </div>
+            <span id="medal-name" class="text-xs font-bold text-amber-300">Kitten Rookie</span>
+          </div>
+
+          <!-- Scores Section -->
+          <div class="flex flex-col justify-center flex-1 gap-2.5 pl-1">
+            <div>
+              <div class="text-xs uppercase tracking-wider text-indigo-300 font-semibold">Score</div>
+              <div id="final-score" class="text-3xl font-bold text-white">0</div>
+            </div>
+            <div>
+              <div class="flex items-center justify-center gap-1.5">
+                <span class="text-xs uppercase tracking-wider text-amber-300 font-semibold">Best</span>
+                <span id="new-best-badge" class="hidden bg-emerald-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded uppercase">New!</span>
+              </div>
+              <div id="final-best" class="text-2xl font-bold text-amber-300">0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex flex-col sm:flex-row gap-3">
+          <button id="restart-btn" class="btn-game flex-1 py-3.5 rounded-2xl text-white font-bold text-lg sm:text-xl uppercase tracking-wide flex items-center justify-center gap-2">
+            <span>🔄</span>
+            <span>Play Again</span>
+          </button>
+          <button id="change-cat-btn" class="btn-secondary py-3.5 px-5 rounded-2xl text-white font-bold text-base uppercase tracking-wide">
+            Skins
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * FLAPPY CAT - Complete Single-File Arcade Game
+     * Features:
+     * - 60FPS Delta-Time Normalized Physics & Crisp Vector Rendering
+     * - 4 Playable Cat Skins (Tabby, Tuxedo, Calico, Space Nyan) with Wing/Jetpack animations
+     * - Scratching Post Obstacles with sisal rope texture & yarn ball caps
+     * - Bonus Collectible Golden Fish & Yarn Treats
+     * - Parallax Cozy Twilight Rooftop Skyline with Twinkling Stars & Clouds
+     * - Web Audio API Synthesizer (Meow jump, Purr/Ding score, Fish chime, Comic Bonk)
+     */
+
+    // =========================================================================
+    // 1. AUDIO ENGINE (Web Audio API Synthesizer - Zero External Assets Needed)
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = localStorage.getItem('flappyCatMuted') === 'true';
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) {
+            this.ctx = new AudioContext();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        localStorage.setItem('flappyCatMuted', this.muted);
+        return this.muted;
+      }
+
+      // Cute synthesized "Mew!" + gentle wing whoosh
+      playJump() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+
+        // Triangle wave for cute "mew" pitch bend
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(460, now);
+        osc.frequency.exponentialRampToValueAtTime(780, now + 0.08);
+        osc.frequency.exponentialRampToValueAtTime(610, now + 0.16);
+
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      }
+
+      // Pleasant high chime when passing a scratching post
+      playScore() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const notes = [659.25, 880]; // E5 -> A5
+
+        notes.forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+
+          gain.gain.setValueAtTime(0.14, now + idx * 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.22);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.06);
+          osc.stop(now + idx * 0.06 + 0.24);
+        });
+      }
+
+      // Sparkly arpeggio when grabbing a golden fish treat
+      playTreat() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const notes = [587.33, 739.99, 880, 1174.66]; // D5, F#5, A5, D6
+
+        notes.forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.045);
+
+          gain.gain.setValueAtTime(0.13, now + idx * 0.045);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.18);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.045);
+          osc.stop(now + idx * 0.045 + 0.2);
+        });
+      }
+
+      // Comic descending "Yowl / Bonk" on collision
+      playBonk() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+
+        // Low thud
+        const thudOsc = this.ctx.createOscillator();
+        const thudGain = this.ctx.createGain();
+        thudOsc.type = 'sawtooth';
+        thudOsc.frequency.setValueAtTime(180, now);
+        thudOsc.frequency.exponentialRampToValueAtTime(48, now + 0.28);
+
+        thudGain.gain.setValueAtTime(0.25, now);
+        thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+        thudOsc.connect(thudGain);
+        thudGain.connect(this.ctx.destination);
+        thudOsc.start(now);
+        thudOsc.stop(now + 0.32);
+
+        // Startled cat yowl
+        const yowlOsc = this.ctx.createOscillator();
+        const yowlGain = this.ctx.createGain();
+        yowlOsc.type = 'triangle';
+        yowlOsc.frequency.setValueAtTime(620, now + 0.04);
+        yowlOsc.frequency.linearRampToValueAtTime(740, now + 0.11);
+        yowlOsc.frequency.exponentialRampToValueAtTime(240, now + 0.38);
+
+        yowlGain.gain.setValueAtTime(0.18, now + 0.04);
+        yowlGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+
+        yowlOsc.connect(yowlGain);
+        yowlGain.connect(this.ctx.destination);
+        yowlOsc.start(now + 0.04);
+        yowlOsc.stop(now + 0.42);
+      }
+    }
+
+    // =========================================================================
+    // 2. CAT SKINS CONFIGURATION
+    // =========================================================================
+    const CAT_SKINS = [
+      {
+        id: 'tabby',
+        name: 'Tabby',
+        bodyColor: '#ff9f43',
+        stripeColor: '#d35400',
+        bellyColor: '#ffeaa7',
+        innerEar: '#ff7675',
+        eyeColor: '#2d3436',
+        accessory: 'wings',
+        trailColor: '#ffeaa7'
+      },
+      {
+        id: 'tuxedo',
+        name: 'Tuxedo',
+        bodyColor: '#2f3640',
+        stripeColor: '#1e272e',
+        bellyColor: '#ffffff',
+        innerEar: '#fab1a0',
+        eyeColor: '#00cec9',
+        accessory: 'cape',
+        trailColor: '#74b9ff'
+      },
+      {
+        id: 'calico',
+        name: 'Calico',
+        bodyColor: '#fff9f0',
+        stripeColor: '#e17055',
+        patchColor: '#2d3436',
+        bellyColor: '#ffffff',
+        innerEar: '#fd79a8',
+        eyeColor: '#6c5ce7',
+        accessory: 'wings',
+        trailColor: '#fd79a8'
+      },
+      {
+        id: 'space',
+        name: 'Astro',
+        bodyColor: '#a29bfe',
+        stripeColor: '#6c5ce7',
+        bellyColor: '#dfe6e9',
+        innerEar: '#ff7675',
+        eyeColor: '#ffeaa7',
+        accessory: 'jetpack',
+        trailColor: '#ff7675'
+      }
+    ];
+
+    // =========================================================================
+    // 3. GAME CONSTANTS & STATE
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const sound = new SoundEngine();
+
+    // DOM Elements
+    const startScreen = document.getElementById('start-screen');
+    const gameoverScreen = document.getElementById('gameover-screen');
+    const liveScoreContainer = document.getElementById('live-score-container');
+    const liveScoreEl = document.getElementById('live-score');
+    const bonusPopupEl = document.getElementById('bonus-popup');
+    const hudBestEl = document.getElementById('hud-best');
+    const muteBtn = document.getElementById('mute-btn');
+    const muteIcon = document.getElementById('mute-icon');
+    const skinSelectorEl = document.getElementById('skin-selector');
+
+    // Game State
+    const STATE = {
+      MENU: 'MENU',
+      PLAYING: 'PLAYING',
+      GAMEOVER: 'GAMEOVER'
+    };
+
+    let gameState = STATE.MENU;
+    let selectedSkinId = localStorage.getItem('flappyCatSkin') || 'tabby';
+    let score = 0;
+    let bestScore = parseInt(localStorage.getItem('flappyCatBest') || '0', 10);
+    let lastTime = 0;
+    let screenShake = 0;
+    let flashAlpha = 0;
+    let gameOverReason = 'Ran right into a scratching post!';
+
+    // Responsive Dimensions (Logical Coordinates)
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let groundHeight = 76;
+
+    // Physics Tuning (Scales slightly with viewport height for fair play on mobile & desktop)
+    function getPhysics() {
+      const scale = Math.max(0.75, Math.min(1.25, height / 720));
+      return {
+        gravity: 1580 * scale,
+        jumpVelocity: -510 * scale,
+        maxFallSpeed: 760 * scale,
+        pipeSpeed: Math.max(210, Math.min(310, width * 0.28)),
+        pipeWidth: Math.max(68, Math.min(86, width * 0.14)),
+        pipeGap: Math.max(155, Math.min(195, height * 0.25)),
+        pipeSpawnInterval: width < 500 ? 1.55 : 1.68
+      };
+    }
+
+    // Player Cat Object
+    const cat = {
+      x: 0,
+      y: 0,
+      radius: 21,
+      vy: 0,
+      rotation: 0,
+      wingAngle: 0,
+      wingTimer: 0,
+      blinkTimer: 0,
+      isBlinking: false,
+      startled: false
+    };
+
+    // World Entities
+    let pipes = [];
+    let treats = [];
+    let particles = [];
+    let floatingTexts = [];
+    let stars = [];
+    let clouds = [];
+    let buildingsFar = [];
+    let buildingsNear = [];
+    let pipeSpawnTimer = 0;
+    let groundScrollX = 0;
+
+    // =========================================================================
+    // 4. INITIALIZATION & RESPONSIVE RESIZING
+    // =========================================================================
+    function initEnvironment() {
+      stars = [];
+      for (let i = 0; i < 55; i++) {
+        stars.push({
+          x: Math.random() * width,
+          y: Math.random() * (height * 0.65),
+          size: Math.random() * 2.2 + 0.8,
+          twinkleOffset: Math.random() * Math.PI * 2,
+          speed: 8 + Math.random() * 10
+        });
+      }
+
+      clouds = [];
+      for (let i = 0; i < 6; i++) {
+        clouds.push({
+          x: (width / 5) * i + Math.random() * 60,
+          y: height * (0.12 + Math.random() * 0.35),
+          scale: 0.65 + Math.random() * 0.6,
+          speed: 18 + Math.random() * 16
+        });
+      }
+
+      generateCityLayer(buildingsFar, 70, 140, 28);
+      generateCityLayer(buildingsNear, 55, 110, 58);
+    }
+
+    function generateCityLayer(arr, minW, maxW, speed) {
+      arr.length = 0;
+      let curX = -50;
+      while (curX < width + 250) {
+        const bWidth = minW + Math.random() * (maxW - minW);
+        const bHeight = height * (0.14 + Math.random() * 0.24);
+        const windows = [];
+        const cols = Math.floor((bWidth - 16) / 16);
+        const rows = Math.floor((bHeight - 24) / 22);
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (Math.random() > 0.45) {
+              windows.push({
+                rx: 10 + c * 16,
+                ry: 14 + r * 22,
+                lit: Math.random() > 0.3
+              });
+            }
+          }
+        }
+        arr.push({
+          x: curX,
+          w: bWidth,
+          h: bHeight,
+          speed,
+          hasRoofCatEar: Math.random() > 0.78,
+          windows
+        });
+        curX += bWidth - 4;
+      }
+    }
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      groundHeight = Math.max(64, Math.min(88, height * 0.11));
+
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      cat.x = Math.min(width * 0.28, 220);
+      if (gameState === STATE.MENU) {
+        cat.y = height * 0.44;
+      }
+      initEnvironment();
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // =========================================================================
+    // 5. SKIN SELECTOR UI BUILDER
+    // =========================================================================
+    function buildSkinSelector() {
+      skinSelectorEl.innerHTML = '';
+      CAT_SKINS.forEach((skin) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `skin-card rounded-2xl p-2 border-2 border-white/20 bg-white/10 flex flex-col items-center justify-center ${
+          skin.id === selectedSkinId ? 'selected' : ''
+        }`;
+
+        const miniCanvas = document.createElement('canvas');
+        miniCanvas.width = 64;
+        miniCanvas.height = 54;
+        miniCanvas.className = 'w-14 h-12 mb-1';
+        const mCtx = miniCanvas.getContext('2d');
+        drawCatCharacter(mCtx, 32, 29, 15, 0, 0.3, false, false, skin);
+
+        const label = document.createElement('span');
+        label.className = 'text-xs font-bold text-white tracking-wide';
+        label.textContent = skin.name;
+
+        card.appendChild(miniCanvas);
+        card.appendChild(label);
+
+        card.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectedSkinId = skin.id;
+          localStorage.setItem('flappyCatSkin', selectedSkinId);
+          document.querySelectorAll('.skin-card').forEach((el) => el.classList.remove('selected'));
+          card.classList.add('selected');
+          sound.playJump();
+        });
+
+        skinSelectorEl.appendChild(card);
+      });
+    }
+
+    function getCurrentSkin() {
+      return CAT_SKINS.find((s) => s.id === selectedSkinId) || CAT_SKINS[0];
+    }
+
+    // =========================================================================
+    // 6. GAMEPLAY ACTIONS & STATE TRANSITIONS
+    // =========================================================================
+    function resetGame() {
+      const phys = getPhysics();
+      score = 0;
+      liveScoreEl.textContent = '0';
+      cat.x = Math.min(width * 0.28, 220);
+      cat.y = height * 0.44;
+      cat.vy = 0;
+      cat.rotation = 0;
+      cat.startled = false;
+
+      pipes = [];
+      treats = [];
+      particles = [];
+      floatingTexts = [];
+      pipeSpawnTimer = phys.pipeSpawnInterval * 0.65; // First pipe arrives smoothly
+      screenShake = 0;
+      flashAlpha = 0;
+    }
+
+    function startGame() {
+      sound.init();
+      resetGame();
+      gameState = STATE.PLAYING;
+      startScreen.classList.add('hidden');
+      gameoverScreen.classList.add('hidden');
+      liveScoreContainer.classList.remove('hidden');
+      liveScoreContainer.classList.add('flex');
+      flapCat();
+    }
+
+    function flapCat() {
+      if (gameState !== STATE.PLAYING) return;
+      const phys = getPhysics();
+      cat.vy = phys.jumpVelocity;
+      cat.wingTimer = 0.28;
+      sound.playJump();
+
+      // Spawn cute jump particles (sparkles / jetpack flames / paw puffs)
+      const skin = getCurrentSkin();
+      for (let i = 0; i < 7; i++) {
+        particles.push({
+          x: cat.x - 14 + (Math.random() - 0.5) * 10,
+          y: cat.y + 8 + (Math.random() - 0.5) * 10,
+          vx: -80 - Math.random() * 90,
+          vy: 40 + Math.random() * 90,
+          size: 3 + Math.random() * 4,
+          color: skin.accessory === 'jetpack' ? (i % 2 === 0 ? '#ff9f43' : '#ff5252') : skin.trailColor,
+          alpha: 1,
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6,
+          shape: skin.accessory === 'wings' ? 'star' : 'circle'
+        });
+      }
+    }
+
+    function triggerGameOver(reasonText) {
+      if (gameState === STATE.GAMEOVER) return;
+      gameState = STATE.GAMEOVER;
+      gameOverReason = reasonText;
+      cat.startled = true;
+      screenShake = 14;
+      flashAlpha = 0.65;
+      sound.playBonk();
+
+      // Explosion of stars & feathers on impact
+      for (let i = 0; i < 22; i++) {
+        const angle = (Math.PI * 2 * i) / 22 + Math.random() * 0.2;
+        const speed = 110 + Math.random() * 210;
+        particles.push({
+          x: cat.x,
+          y: cat.y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 60,
+          size: 4 + Math.random() * 5,
+          color: i % 2 === 0 ? '#ffdd59' : '#ffffff',
+          alpha: 1,
+          life: 0.65 + Math.random() * 0.3,
+          maxLife: 0.95,
+          shape: 'star'
+        });
+      }
+
+      // Check Best Score
+      const isNewBest = score > bestScore;
+      if (isNewBest) {
+        bestScore = score;
+        localStorage.setItem('flappyCatBest', bestScore.toString());
+        hudBestEl.textContent = bestScore;
+      }
+
+      // Populate Game Over Modal after brief hit-stop delay
+      setTimeout(() => {
+        liveScoreContainer.classList.add('hidden');
+        liveScoreContainer.classList.remove('flex');
+        document.getElementById('gameover-subtitle').textContent = gameOverReason;
+        document.getElementById('final-score').textContent = score;
+        document.getElementById('final-best').textContent = bestScore;
+
+        const newBestBadge = document.getElementById('new-best-badge');
+        if (isNewBest && score > 0) {
+          newBestBadge.classList.remove('hidden');
+        } else {
+          newBestBadge.classList.add('hidden');
+        }
+
+        // Assign Medal Rank
+        const medalBadge = document.getElementById('medal-badge');
+        const medalName = document.getElementById('medal-name');
+        if (score >= 30) {
+          medalBadge.textContent = '👑';
+          medalBadge.style.borderColor = '#ffdd59';
+          medalName.textContent = 'Cosmic Cat King';
+        } else if (score >= 18) {
+          medalBadge.textContent = '🏆';
+          medalBadge.style.borderColor = '#ffd32a';
+          medalName.textContent = 'Golden Whisker';
+        } else if (score >= 8) {
+          medalBadge.textContent = '🐟';
+          medalBadge.style.borderColor = '#74b9ff';
+          medalName.textContent = 'Silver Tuna';
+        } else {
+          medalBadge.textContent = '🧶';
+          medalBadge.style.borderColor = '#e17055';
+          medalName.textContent = 'Bronze Yarn';
+        }
+
+        gameoverScreen.classList.remove('hidden');
+      }, 420);
+    }
+
+    function spawnPipeAndTreat() {
+      const phys = getPhysics();
+      const playableHeight = height - groundHeight;
+      const minTop = 75;
+      const maxTop = playableHeight - phys.pipeGap - 75;
+      const gapTop = minTop + Math.random() * Math.max(40, maxTop - minTop);
+
+      const yarnColors = ['#ff6b6b', '#48dbfb', '#1dd1a1', '#feca57', '#ff9ff3'];
+      const capColor = yarnColors[Math.floor(Math.random() * yarnColors.length)];
+
+      const pipeX = width + 40;
+      pipes.push({
+        x: pipeX,
+        width: phys.pipeWidth,
+        gapTop: gapTop,
+        gapBottom: gapTop + phys.pipeGap,
+        passed: false,
+        capColor
+      });
+
+      // 65% chance to spawn a golden fish treat either inside the gap or in the upcoming wave
+      if (Math.random() < 0.65) {
+        const inGap = Math.random() < 0.55;
+        treats.push({
+          x: inGap ? pipeX + phys.pipeWidth / 2 : pipeX + phys.pipeWidth + 95,
+          y: inGap
+            ? gapTop + phys.pipeGap * (0.3 + Math.random() * 0.4)
+            : playableHeight * (0.28 + Math.random() * 0.42),
+          radius: 15,
+          collected: false,
+          bobOffset: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    // =========================================================================
+    // 7. UPDATE LOOP (PHYSICS & COLLISIONS)
+    // =========================================================================
+    function update(dt) {
+      const phys = getPhysics();
+
+      // Screen shake & flash decay
+      if (screenShake > 0) {
+        screenShake = Math.max(0, screenShake - dt * 45);
+      }
+      if (flashAlpha > 0) {
+        flashAlpha = Math.max(0, flashAlpha - dt * 2.2);
+      }
+
+      // Blinking animation
+      cat.blinkTimer += dt;
+      if (!cat.isBlinking && cat.blinkTimer > 3.2) {
+        cat.isBlinking = true;
+        cat.blinkTimer = 0;
+      } else if (cat.isBlinking && cat.blinkTimer > 0.14) {
+        cat.isBlinking = false;
+        cat.blinkTimer = 0;
+      }
+
+      // Wing animation timer
+      if (cat.wingTimer > 0) {
+        cat.wingTimer -= dt;
+        cat.wingAngle = Math.sin(cat.wingTimer * 38) * 0.75;
+      } else {
+        cat.wingAngle = Math.sin(performance.now() * 0.008) * 0.18;
+      }
+
+      // Scroll parallax background when in MENU or PLAYING
+      const scrollFactor = gameState === STATE.GAMEOVER ? 0 : 1;
+      if (scrollFactor > 0) {
+        groundScrollX = (groundScrollX + phys.pipeSpeed * dt) % 48;
+
+        stars.forEach((s) => {
+          s.x -= s.speed * dt * 0.3;
+          if (s.x < -5) s.x = width + 5;
+        });
+
+        clouds.forEach((c) => {
+          c.x -= c.speed * dt;
+          if (c.x < -140) c.x = width + 140;
+        });
+
+        [buildingsFar, buildingsNear].forEach((layer) => {
+          layer.forEach((b) => {
+            b.x -= b.speed * dt;
+          });
+          if (layer.length && layer[0].x + layer[0].w < -20) {
+            const first = layer.shift();
+            const last = layer[layer.length - 1];
+            first.x = last.x + last.w - 4;
+            layer.push(first);
+          }
+        });
+      }
+
+      // Update Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        p.alpha = Math.max(0, p.life / p.maxLife);
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      // Update Floating Score Popups
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y -= 45 * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+      }
+
+      // State-specific Cat & Obstacle logic
+      if (gameState === STATE.MENU) {
+        cat.y = height * 0.44 + Math.sin(performance.now() * 0.0045) * 12;
+        cat.rotation = Math.sin(performance.now() * 0.0045) * 0.08;
+        return;
+      }
+
+      if (gameState === STATE.PLAYING) {
+        // Apply Gravity
+        cat.vy = Math.min(phys.maxFallSpeed, cat.vy + phys.gravity * dt);
+        cat.y += cat.vy * dt;
+
+        // Smooth tilt rotation based on vertical velocity
+        if (cat.vy < 0) {
+          cat.rotation = Math.max(-0.48, (cat.vy / Math.abs(phys.jumpVelocity)) * 0.45);
+        } else {
+          cat.rotation = Math.min(1.15, (cat.vy / phys.maxFallSpeed) * 1.15);
+        }
+
+        // Ceiling clamp
+        if (cat.y - cat.radius < 8) {
+          cat.y = 8 + cat.radius;
+          cat.vy = 0;
+        }
+
+        // Floor Collision Check
+        if (cat.y + cat.radius >= height - groundHeight) {
+          cat.y = height - groundHeight - cat.radius;
+          triggerGameOver('Oops! Landed on the rooftop!');
+          return;
+        }
+
+        // Spawn Pipes
+        pipeSpawnTimer += dt;
+        if (pipeSpawnTimer >= phys.pipeSpawnInterval) {
+          pipeSpawnTimer = 0;
+          spawnPipeAndTreat();
+        }
+
+        // Update Pipes & Check Collisions
+        const hitRadius = cat.radius * 0.78; // Forgiving circular hitbox for great game feel
+        for (let i = pipes.length - 1; i >= 0; i--) {
+          const p = pipes[i];
+          p.x -= phys.pipeSpeed * dt;
+
+          // Score point when passing center of pipe
+          if (!p.passed && p.x + p.width / 2 < cat.x) {
+            p.passed = true;
+            score += 1;
+            liveScoreEl.textContent = score;
+            sound.playScore();
+          }
+
+          // Circle-vs-AABB Collision with Top & Bottom Scratching Posts
+          const withinX = cat.x + hitRadius > p.x + 4 && cat.x - hitRadius < p.x + p.width - 4;
+          if (withinX) {
+            if (cat.y - hitRadius < p.gapTop || cat.y + hitRadius > p.gapBottom) {
+              triggerGameOver('Bonked into a giant scratching post!');
+              return;
+            }
+          }
+
+          // Remove off-screen pipes
+          if (p.x + p.width < -60) {
+            pipes.splice(i, 1);
+          }
+        }
+
+        // Update & Collect Golden Fish Treats
+        for (let i = treats.length - 1; i >= 0; i--) {
+          const t = treats[i];
+          t.x -= phys.pipeSpeed * dt;
+          const bobY = t.y + Math.sin(performance.now() * 0.006 + t.bobOffset) * 7;
+
+          const dx = cat.x - t.x;
+          const dy = cat.y - bobY;
+          const dist = Math.hypot(dx, dy);
+
+          if (!t.collected && dist < cat.radius + t.radius + 4) {
+            t.collected = true;
+            score += 2;
+            liveScoreEl.textContent = score;
+            sound.playTreat();
+
+            // Flash "+2 Fish!" indicator
+            bonusPopupEl.style.opacity = '1';
+            clearTimeout(bonusPopupEl._timeout);
+            bonusPopupEl._timeout = setTimeout(() => {
+              bonusPopupEl.style.opacity = '0';
+            }, 850);
+
+            floatingTexts.push({
+              x: t.x,
+              y: bobY - 10,
+              text: '+2 🐟',
+              life: 0.85
+            });
+
+            for (let k = 0; k < 12; k++) {
+              const ang = (Math.PI * 2 * k) / 12;
+              particles.push({
+                x: t.x,
+                y: bobY,
+                vx: Math.cos(ang) * 110,
+                vy: Math.sin(ang) * 110,
+                size: 4,
+                color: '#ffdd59',
+                alpha: 1,
+                life: 0.45,
+                maxLife: 0.45,
+                shape: 'star'
+              });
+            }
+          }
+
+          if (t.collected || t.x < -50) {
+            treats.splice(i, 1);
+          }
+        }
+      } else if (gameState === STATE.GAMEOVER) {
+        // Let cat tumble down to the ground after collision
+        if (cat.y + cat.radius < height - groundHeight) {
+          cat.vy += phys.gravity * dt;
+          cat.y = Math.min(height - groundHeight - cat.radius, cat.y + cat.vy * dt);
+          cat.rotation += 7 * dt;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 8. RENDERING PIPELINE (CRISP VECTOR ART)
+    // =========================================================================
+    function drawBackground() {
+      // Rich Twilight Gradient Sky
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, height - groundHeight);
+      skyGrad.addColorStop(0, '#160d33');
+      skyGrad.addColorStop(0.5, '#2f1c6a');
+      skyGrad.addColorStop(0.85, '#6c3483');
+      skyGrad.addColorStop(1, '#e17055');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Glowing Crescent Moon
+      const moonX = width * 0.82;
+      const moonY = height * 0.17;
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 243, 176, 0.12)';
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 54, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff5c0';
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 30, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Twinkling Stars
+      const now = performance.now() * 0.003;
+      stars.forEach((s) => {
+        const alpha = 0.35 + 0.65 * Math.abs(Math.sin(now + s.twinkleOffset));
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Soft Drifting Clouds
+      clouds.forEach((c) => {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.scale(c.scale, c.scale);
+        ctx.fillStyle = 'rgba(255, 224, 240, 0.16)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 26, 0, Math.PI * 2);
+        ctx.arc(24, -6, 32, 0, Math.PI * 2);
+        ctx.arc(54, 0, 24, 0, Math.PI * 2);
+        ctx.arc(26, 10, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Far City Skyline Silhouette
+      drawCitySilhouette(buildingsFar, '#22144b', 'rgba(255, 218, 121, 0.25)');
+
+      // Near City Skyline Silhouette
+      drawCitySilhouette(buildingsNear, '#170d36', 'rgba(255, 218, 121, 0.55)');
+    }
+
+    function drawCitySilhouette(buildings, buildingColor, windowColor) {
+      const baseLine = height - groundHeight;
+      buildings.forEach((b) => {
+        const topY = baseLine - b.h;
+        ctx.fillStyle = buildingColor;
+        ctx.fillRect(b.x, topY, b.w, b.h);
+
+        // Cute decorative cat-ear roof silhouette on occasional buildings
+        if (b.hasRoofCatEar) {
+          ctx.beginPath();
+          ctx.moveTo(b.x + 12, topY);
+          ctx.lineTo(b.x + 20, topY - 14);
+          ctx.lineTo(b.x + 28, topY);
+          ctx.moveTo(b.x + 34, topY);
+          ctx.lineTo(b.x + 42, topY - 14);
+          ctx.lineTo(b.x + 50, topY);
+          ctx.fill();
+        }
+
+        // Lit Cozy Windows
+        ctx.fillStyle = windowColor;
+        b.windows.forEach((w) => {
+          if (w.lit) {
+            ctx.fillRect(b.x + w.rx, topY + w.ry, 7, 10);
+          }
+        });
+      });
+    }
+
+    // Stylized Scratching Post Obstacles with Sisal Rope & Yarn Caps
+    function drawScratchingPost(pipe) {
+      const { x, width: w, gapTop, gapBottom, capColor } = pipe;
+      const bottomHeight = height - groundHeight - gapBottom;
+
+      // Helper to render one post shaft + yarn cap
+      const renderPostSegment = (py, ph, isTop) => {
+        if (ph <= 0) return;
+
+        // Main Sisal Rope Cylinder
+        const postGrad = ctx.createLinearGradient(x, 0, x + w, 0);
+        postGrad.addColorStop(0, '#c89d6c');
+        postGrad.addColorStop(0.35, '#edd1a8');
+        postGrad.addColorStop(0.75, '#d4a772');
+        postGrad.addColorStop(1, '#9e7346');
+
+        ctx.fillStyle = postGrad;
+        ctx.fillRect(x + 6, py, w - 12, ph);
+
+        // Sisal Rope Horizontal Grooves
+        ctx.strokeStyle = 'rgba(110, 72, 35, 0.35)';
+        ctx.lineWidth = 2;
+        for (let ry = py + 8; ry < py + ph - 6; ry += 10) {
+          ctx.beginPath();
+          ctx.moveTo(x + 7, ry);
+          ctx.lineTo(x + w - 7, ry + 3);
+          ctx.stroke();
+        }
+
+        // Post Dark Outline
+        ctx.strokeStyle = '#3d2412';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x + 6, py, w - 12, ph);
+
+        // Plush Yarn-Ball / Carpet Cap at the gap edge
+        const capH = 28;
+        const capY = isTop ? gapTop - capH : gapBottom;
+
+        ctx.fillStyle = capColor;
+        ctx.beginPath();
+        ctx.roundRect(x - 3, capY, w + 6, capH, 12);
+        ctx.fill();
+
+        // Highlight strip on cap
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.beginPath();
+        ctx.roundRect(x + 4, capY + 4, w - 8, 7, 4);
+        ctx.fill();
+
+        // Yarn wrap lines on cap
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.28, capY + 2);
+        ctx.lineTo(x + w * 0.36, capY + capH - 2);
+        ctx.moveTo(x + w * 0.65, capY + 2);
+        ctx.lineTo(x + w * 0.58, capY + capH - 2);
+        ctx.stroke();
+
+        // Cap Outline
+        ctx.strokeStyle = '#2c1654';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(x - 3, capY, w + 6, capH, 12);
+        ctx.stroke();
+      };
+
+      // Top Scratching Post
+      renderPostSegment(-10, gapTop + 10, true);
+      // Bottom Scratching Post
+      renderPostSegment(gapBottom, bottomHeight + 10, false);
+    }
+
+    // Collectible Golden Fish Treat
+    function drawGoldenFish(treat) {
+      const bobY = treat.y + Math.sin(performance.now() * 0.006 + treat.bobOffset) * 7;
+      ctx.save();
+      ctx.translate(treat.x, bobY);
+
+      // Soft Golden Aura
+      ctx.fillStyle = 'rgba(255, 221, 89, 0.25)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 21, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tail Fin
+      ctx.fillStyle = '#ff9f43';
+      ctx.strokeStyle = '#2c1654';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.lineTo(18, -8);
+      ctx.lineTo(16, 0);
+      ctx.lineTo(18, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Fish Body
+      ctx.fillStyle = '#ffdd59';
+      ctx.beginPath();
+      ctx.ellipse(-2, 0, 12, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Fish Eye
+      ctx.fillStyle = '#2c1654';
+      ctx.beginPath();
+      ctx.arc(-7, -2, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // Foreground Cozy Rooftop / Carpet Floor
+    function drawGround() {
+      const y = height - groundHeight;
+
+      // Top Trim (Plush Carpet / Rooftop Ledge)
+      ctx.fillStyle = '#ff7675';
+      ctx.fillRect(0, y, width, 16);
+
+      // Diagonal Barber-Pole Stripes on Trim
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, y, width, 16);
+      ctx.clip();
+      ctx.fillStyle = '#ffeaa7';
+      for (let sx = -48; sx < width + 48; sx += 48) {
+        ctx.beginPath();
+        ctx.moveTo(sx - groundScrollX, y);
+        ctx.lineTo(sx + 20 - groundScrollX, y);
+        ctx.lineTo(sx + 8 - groundScrollX, y + 16);
+        ctx.lineTo(sx - 12 - groundScrollX, y + 16);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Main Brick/Wood Rooftop Base
+      const baseGrad = ctx.createLinearGradient(0, y + 16, 0, height);
+      baseGrad.addColorStop(0, '#3d2459');
+      baseGrad.addColorStop(1, '#1e1033');
+      ctx.fillStyle = baseGrad;
+      ctx.fillRect(0, y + 16, width, groundHeight - 16);
+
+      // Subtle Paw Prints along the ground
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      for (let px = -48; px < width + 48; px += 96) {
+        const drawX = px - groundScrollX;
+        const drawY = y + 38;
+        ctx.beginPath();
+        ctx.arc(drawX, drawY, 5, 0, Math.PI * 2);
+        ctx.arc(drawX - 6, drawY - 6, 2.3, 0, Math.PI * 2);
+        ctx.arc(drawX, drawY - 8, 2.3, 0, Math.PI * 2);
+        ctx.arc(drawX + 6, drawY - 6, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Top Border Line
+      ctx.strokeStyle = '#2c1654';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
+
+    // Detailed Vector Cat Character Renderer (Used in Game & Skin Previews)
+    function drawCatCharacter(c, x, y, r, rotation, wingAngle, isBlinking, startled, skin) {
+      c.save();
+      c.translate(x, y);
+      c.rotate(rotation);
+
+      // 1. Wiggling Tail
+      const tailWag = Math.sin(performance.now() * 0.012) * 0.35;
+      c.save();
+      c.translate(-r * 0.85, r * 0.25);
+      c.rotate(tailWag);
+      c.strokeStyle = skin.stripeColor;
+      c.lineWidth = r * 0.34;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(-r * 0.7, -r * 0.2, -r * 0.65, -r * 0.75);
+      c.stroke();
+      c.restore();
+
+      // 2. Hero Cape (Tuxedo Cat)
+      if (skin.accessory === 'cape') {
+        c.save();
+        c.fillStyle = '#ee5253';
+        c.strokeStyle = '#2c1654';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(-r * 0.2, -r * 0.2);
+        c.quadraticCurveTo(-r * 1.2, -r * 0.4 + wingAngle * 14, -r * 1.45, r * 0.45 + wingAngle * 18);
+        c.lineTo(-r * 0.3, r * 0.55);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.restore();
+      }
+
+      // 3. Cute Pointy Ears
+      const drawEar = (offsetX, tilt) => {
+        c.save();
+        c.translate(offsetX, -r * 0.68);
+        c.rotate(tilt);
+        c.fillStyle = skin.bodyColor;
+        c.strokeStyle = '#2c1654';
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(-r * 0.32, r * 0.15);
+        c.lineTo(0, -r * 0.55);
+        c.lineTo(r * 0.32, r * 0.15);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        // Inner Ear Pink
+        c.fillStyle = skin.innerEar;
+        c.beginPath();
+        c.moveTo(-r * 0.16, r * 0.08);
+        c.lineTo(0, -r * 0.32);
+        c.lineTo(r * 0.16, r * 0.08);
+        c.closePath();
+        c.fill();
+        c.restore();
+      };
+      drawEar(-r * 0.42, -0.25);
+      drawEar(r * 0.36, 0.22);
+
+      // 4. Plump Chibi Cat Body/Head
+      c.fillStyle = skin.bodyColor;
+      c.strokeStyle = '#2c1654';
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.ellipse(0, 0, r * 1.08, r * 0.94, 0, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+
+      // Calico Dark Patch
+      if (skin.patchColor) {
+        c.fillStyle = skin.patchColor;
+        c.beginPath();
+        c.arc(-r * 0.45, -r * 0.32, r * 0.36, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Tabby / Astro Forehead Stripes
+      c.fillStyle = skin.stripeColor;
+      c.beginPath();
+      c.roundRect(-r * 0.15, -r * 0.88, r * 0.14, r * 0.28, 3);
+      c.roundRect(r * 0.08, -r * 0.86, r * 0.14, r * 0.24, 3);
+      c.fill();
+
+      // Belly Patch
+      c.fillStyle = skin.bellyColor;
+      c.beginPath();
+      c.ellipse(r * 0.22, r * 0.36, r * 0.56, r * 0.44, -0.15, 0, Math.PI * 2);
+      c.fill();
+
+      // 5. Jetpack (Astro Cat) or Angel Wings (Tabby / Calico)
+      if (skin.accessory === 'jetpack') {
+        c.save();
+        c.translate(-r * 0.55, r * 0.05);
+        c.fillStyle = '#dfe6e9';
+        c.strokeStyle = '#2c1654';
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.roundRect(-r * 0.35, -r * 0.45, r * 0.52, r * 0.85, 6);
+        c.fill();
+        c.stroke();
+
+        // Red Stripe on Jetpack
+        c.fillStyle = '#ff5252';
+        c.fillRect(-r * 0.32, -r * 0.1, r * 0.46, r * 0.22);
+        c.restore();
+      } else if (skin.accessory === 'wings') {
+        c.save();
+        c.translate(-r * 0.2, r * 0.05);
+        c.rotate(wingAngle);
+        c.fillStyle = '#ffffff';
+        c.strokeStyle = '#2c1654';
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.ellipse(-r * 0.32, -r * 0.15, r * 0.48, r * 0.26, -0.45, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+      }
+
+      // 6. Expressive Cat Face
+      const eyeX = r * 0.46;
+      const eyeY = -r * 0.14;
+
+      if (startled) {
+        // Comic dizzy/startled X eyes on collision
+        c.strokeStyle = '#2c1654';
+        c.lineWidth = 2.6;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(eyeX - 4, eyeY - 4);
+        c.lineTo(eyeX + 4, eyeY + 4);
+        c.moveTo(eyeX + 4, eyeY - 4);
+        c.lineTo(eyeX - 4, eyeY + 4);
+        c.stroke();
+      } else if (isBlinking) {
+        // Happy curved blink
+        c.strokeStyle = '#2c1654';
+        c.lineWidth = 2.5;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.arc(eyeX, eyeY, 4.5, 0.1 * Math.PI, 0.9 * Math.PI);
+        c.stroke();
+      } else {
+        // Big Shiny Cat Eye
+        c.fillStyle = skin.eyeColor;
+        c.beginPath();
+        c.arc(eyeX, eyeY, r * 0.23, 0, Math.PI * 2);
+        c.fill();
+
+        // Eye Shine
+        c.fillStyle = '#ffffff';
+        c.beginPath();
+        c.arc(eyeX + 1.8, eyeY - 2, r * 0.09, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Rosy Cheek Blush
+      c.fillStyle = 'rgba(255, 118, 117, 0.55)';
+      c.beginPath();
+      c.ellipse(r * 0.35, r * 0.14, r * 0.18, r * 0.11, 0, 0, Math.PI * 2);
+      c.fill();
+
+      // Cute Pink Nose & ":3" Mouth
+      c.fillStyle = '#ff7675';
+      c.beginPath();
+      c.arc(r * 0.86, r * 0.04, r * 0.11, 0, Math.PI * 2);
+      c.fill();
+
+      c.strokeStyle = '#2c1654';
+      c.lineWidth = 2;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.arc(r * 0.78, r * 0.14, r * 0.11, 0, Math.PI * 0.85);
+      c.stroke();
+
+      // Whiskers
+      c.strokeStyle = 'rgba(44, 22, 84, 0.65)';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(r * 0.78, r * 0.04);
+      c.lineTo(r * 1.22, -r * 0.04);
+      c.moveTo(r * 0.78, r * 0.14);
+      c.lineTo(r * 1.22, r * 0.18);
+      c.stroke();
+
+      c.restore();
+    }
+
+    function drawParticlesAndPopups() {
+      // Particles
+      particles.forEach((p) => {
+        ctx.save();
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.translate(p.x, p.y);
+        if (p.shape === 'star') {
+          ctx.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const a1 = (i * Math.PI * 2) / 5;
+            const a2 = a1 + Math.PI / 5;
+            ctx.lineTo(Math.cos(a1) * p.size, Math.sin(a1) * p.size);
+            ctx.lineTo(Math.cos(a2) * (p.size * 0.45), Math.sin(a2) * (p.size * 0.45));
+          }
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      // Floating "+2 Fish!" Popups
+      floatingTexts.forEach((ft) => {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, ft.life * 1.5);
+        ctx.font = 'bold 20px Fredoka, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#2c1654';
+        ctx.lineWidth = 4;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = '#ffdd59';
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      });
+    }
+
+    function render() {
+      ctx.save();
+
+      // Apply impact screen shake
+      if (screenShake > 0) {
+        const dx = (Math.random() - 0.5) * screenShake;
+        const dy = (Math.random() - 0.5) * screenShake;
+        ctx.translate(dx, dy);
+      }
+
+      drawBackground();
+
+      // Draw Scratching Posts
+      pipes.forEach(drawScratchingPost);
+
+      // Draw Collectible Golden Fish
+      treats.forEach(drawGoldenFish);
+
+      // Draw Foreground Rooftop Floor
+      drawGround();
+
+      // Draw Particles & Score Popups
+      drawParticlesAndPopups();
+
+      // Draw Player Cat
+      drawCatCharacter(
+        ctx,
+        cat.x,
+        cat.y,
+        cat.radius,
+        cat.rotation,
+        cat.wingAngle,
+        cat.isBlinking,
+        cat.startled,
+        getCurrentSkin()
+      );
+
+      // Impact Flash Overlay
+      if (flashAlpha > 0) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha.toFixed(2)})`;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 9. MAIN ANIMATION LOOP
+    // =========================================================================
+    function gameLoop(timestamp) {
+      if (!lastTime) lastTime = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTime) / 1000); // Clamp dt to prevent spiral on tab switch
+      lastTime = timestamp;
+
+      update(dt);
+      render();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // =========================================================================
+    // 10. INPUT HANDLERS (MOUSE, TOUCH, KEYBOARD, BUTTONS)
+    // =========================================================================
+    function handleFlapInput(e) {
+      // Ignore clicks on UI buttons or overlays
+      if (e.target.closest('button') || e.target.closest('#skin-selector')) return;
+
+      if (gameState === STATE.PLAYING) {
+        if (e.cancelable) e.preventDefault();
+        flapCat();
+      }
+    }
+
+    window.addEventListener('pointerdown', handleFlapInput, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        if (gameState === STATE.PLAYING) {
+          flapCat();
+        } else if (gameState === STATE.MENU) {
+          startGame();
+        } else if (gameState === STATE.GAMEOVER && !gameoverScreen.classList.contains('hidden')) {
+          startGame();
+        }
+      }
+    });
+
+    // UI Button Listeners
+    document.getElementById('start-btn').addEventListener('click', startGame);
+    document.getElementById('restart-btn').addEventListener('click', startGame);
+
+    document.getElementById('change-cat-btn').addEventListener('click', () => {
+      gameoverScreen.classList.add('hidden');
+      startScreen.classList.remove('hidden');
+      gameState = STATE.MENU;
+      resetGame();
+    });
+
+    muteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isMuted = sound.toggleMute();
+      muteIcon.textContent = isMuted ? '🔇' : '🔊';
+    });
+
+    // =========================================================================
+    // 11. BOOTSTRAP ON WINDOW LOAD
+    // =========================================================================
+    window.onload = function () {
+      hudBestEl.textContent = bestScore;
+      muteIcon.textContent = sound.muted ? '🔇' : '🔊';
+      resizeCanvas();
+      buildSkinSelector();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
